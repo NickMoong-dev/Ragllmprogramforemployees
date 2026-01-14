@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Bookmark, Trash2, Search, Calendar, Star, Copy, Check, Plus, Edit2, Folder, FolderOpen, ChevronDown, ChevronRight, MoreVertical, GripVertical } from 'lucide-react';
 import { toast } from 'sonner';
+import { getSavedMessages as getSavedMessagesFromDB, setSavedMessages as setSavedMessagesToDB } from '../utils/indexedDB';
 
 interface SavedMessage {
   id: string;
@@ -54,50 +55,72 @@ export default function SavedConversations() {
     loadSavedMessages();
   }, []);
 
-  const loadSavedMessages = () => {
-    const saved = localStorage.getItem('nps_saved_conversations');
-    if (saved) {
-      setSavedMessages(JSON.parse(saved));
-    } else {
-      // 샘플 데이터 추가
-      const sampleMessages: SavedMessage[] = [
-        {
-          id: '1',
-          question: '노령연금 수급 개시 연령은?',
-          answer: '출생연도별로 60세~65세 차등 적용됩니다. 1953년생 이전은 60세, 1969년생 이후는 65세입니다.',
-          sources: ['국민연금법 제61조'],
-          savedAt: new Date().toISOString(),
-          folderId: 'pension',
-          priority: 'high',
-          isFavorite: true
-        },
-        {
-          id: '2',
-          question: '국민연금법 제62조 해석',
-          answer: '조기노령연금은 수급개시연령에서 5년을 뺀 연령부터 신청 가능하며, 연 6%씩 감액됩니다.',
-          sources: ['국민연금법 제62조'],
-          savedAt: new Date().toISOString(),
-          folderId: 'law',
-          priority: 'high'
-        },
-        {
-          id: '3',
-          question: '월간 보고서 작성 방법',
-          answer: 'AI 보고서 작성 기능을 사용하면 자동으로 생성됩니다.',
-          savedAt: new Date().toISOString(),
-          folderId: 'report',
-          priority: 'medium'
+  const loadSavedMessages = async () => {
+    try {
+      // Try IndexedDB first
+      const dbSaved = await getSavedMessagesFromDB<SavedMessage[]>();
+
+      if (dbSaved && Array.isArray(dbSaved)) {
+        setSavedMessages(dbSaved);
+      } else {
+        // Fallback: Check localStorage (Migration path)
+        const saved = localStorage.getItem('nps_saved_conversations');
+        if (saved) {
+          try {
+            const parsed = JSON.parse(saved);
+            setSavedMessages(parsed);
+            // Migrate to IndexedDB and clear localStorage
+            const success = await setSavedMessagesToDB(parsed);
+            if (success) {
+              localStorage.removeItem('nps_saved_conversations');
+            }
+          } catch (e) {
+            console.error('Failed to parse localStorage data', e);
+          }
+        } else {
+          // 샘플 데이터 추가
+          const sampleMessages: SavedMessage[] = [
+            {
+              id: '1',
+              question: '노령연금 수급 개시 연령은?',
+              answer: '출생연도별로 60세~65세 차등 적용됩니다. 1953년생 이전은 60세, 1969년생 이후는 65세입니다.',
+              sources: ['국민연금법 제61조'],
+              savedAt: new Date().toISOString(),
+              folderId: 'pension',
+              priority: 'high',
+              isFavorite: true
+            },
+            {
+              id: '2',
+              question: '국민연금법 제62조 해석',
+              answer: '조기노령연금은 수급개시연령에서 5년을 뺀 연령부터 신청 가능하며, 연 6%씩 감액됩니다.',
+              sources: ['국민연금법 제62조'],
+              savedAt: new Date().toISOString(),
+              folderId: 'law',
+              priority: 'high'
+            },
+            {
+              id: '3',
+              question: '월간 보고서 작성 방법',
+              answer: 'AI 보고서 작성 기능을 사용하면 자동으로 생성됩니다.',
+              savedAt: new Date().toISOString(),
+              folderId: 'report',
+              priority: 'medium'
+            }
+          ];
+          setSavedMessages(sampleMessages);
+          setSavedMessagesToDB(sampleMessages);
         }
-      ];
-      setSavedMessages(sampleMessages);
-      localStorage.setItem('nps_saved_conversations', JSON.stringify(sampleMessages));
+      }
+    } catch (error) {
+      console.error('Failed to load messages', error);
     }
   };
 
   const handleDelete = (id: string) => {
     const updated = savedMessages.filter(msg => msg.id !== id);
     setSavedMessages(updated);
-    localStorage.setItem('nps_saved_conversations', JSON.stringify(updated));
+    setSavedMessagesToDB(updated);
     toast.success('대화가 삭제되었습니다.');
   };
 
@@ -106,7 +129,7 @@ export default function SavedConversations() {
       msg.id === id ? { ...msg, isFavorite: !msg.isFavorite } : msg
     );
     setSavedMessages(updated);
-    localStorage.setItem('nps_saved_conversations', JSON.stringify(updated));
+    setSavedMessagesToDB(updated);
   };
 
   const handleAddFolder = () => {
@@ -195,7 +218,7 @@ export default function SavedConversations() {
     );
     
     setSavedMessages(updated);
-    localStorage.setItem('nps_saved_conversations', JSON.stringify(updated));
+    setSavedMessagesToDB(updated);
     setDraggedItem(null);
     setDragOverFolder(null);
   };
