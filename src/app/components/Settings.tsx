@@ -30,6 +30,51 @@ interface ActivityLog {
   details: string;
 }
 
+// 권한 설정
+const permissions = {
+  user: {
+    name: "일반 사용자",
+    permissions: [
+      "RAG 검색",
+      "Chat GPT",
+      "보고서 작성",
+      "문서 조회",
+    ],
+  },
+  manager: {
+    name: "관리자",
+    permissions: [
+      "RAG 검색",
+      "Chat GPT",
+      "보고서 작성",
+      "문서 조회",
+      "문서 업로드",
+      "팀 활동 조회",
+      "통계 조회",
+    ],
+  },
+  admin: {
+    name: "시스템 관리자",
+    permissions: [
+      "모든 기능",
+      "사용자 관리",
+      "시스템 설정",
+      "보안 설정",
+      "감사 로그",
+      "백업/복원",
+    ],
+  },
+};
+
+const tabs = [
+  { id: "profile", name: "프로필", icon: User },
+  { id: "security", name: "AI 보안", icon: Shield },
+  { id: "privacy", name: "개인정보", icon: Lock },
+  { id: "permissions", name: "권한 관리", icon: UserCheck },
+  { id: "logs", name: "활동 로그", icon: Activity },
+  { id: "notifications", name: "알림", icon: Bell },
+];
+
 export default function Settings() {
   const [activeTab, setActiveTab] = useState<
     | "profile"
@@ -106,50 +151,6 @@ export default function Settings() {
     accessLogging: true, // 접근 로그 기록
   });
 
-  // 권한 설정
-  const permissions = {
-    user: {
-      name: "일반 사용자",
-      permissions: [
-        "RAG 검색",
-        "Chat GPT",
-        "보고서 작성",
-        "문서 조회",
-      ],
-    },
-    manager: {
-      name: "관리자",
-      permissions: [
-        "RAG 검색",
-        "Chat GPT",
-        "보고서 작성",
-        "문서 조회",
-        "문서 업로드",
-        "팀 활동 조회",
-        "통계 조회",
-      ],
-    },
-    admin: {
-      name: "시스템 관리자",
-      permissions: [
-        "모든 기능",
-        "사용자 관리",
-        "시스템 설정",
-        "보안 설정",
-        "감사 로그",
-        "백업/복원",
-      ],
-    },
-  };
-
-  const tabs = [
-    { id: "profile", name: "프로필", icon: User },
-    { id: "security", name: "AI 보안", icon: Shield },
-    { id: "privacy", name: "개인정보", icon: Lock },
-    { id: "permissions", name: "권한 관리", icon: UserCheck },
-    { id: "logs", name: "활동 로그", icon: Activity },
-    { id: "notifications", name: "알림", icon: Bell },
-  ];
 
   const formatTimestamp = (date: Date) => {
     const now = new Date();
