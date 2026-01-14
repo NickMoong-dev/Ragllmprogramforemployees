@@ -1,5 +1,6 @@
 import { Home, MessageSquare, Search, FileText, BarChart3, Plus, HelpCircle, Bookmark, Menu, FileSpreadsheet, Settings, Activity, Star } from 'lucide-react';
-import npsLogo from 'figma:asset/a5e25275be377a3d9cbb0ef863718bcdd15ec9bb.png';
+// import npsLogo from 'figma:asset/a5e25275be377a3d9cbb0ef863718bcdd15ec9bb.png';
+const npsLogo = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48cmVjdCB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIGZpbGw9IiMwMDg4Q0MiLz48L3N2Zz4=';
 
 type PageType = 'dashboard' | 'chat' | 'report' | 'search' | 'activity' | 'saved' | 'forms' | 'mytemplates' | 'settings';
 
