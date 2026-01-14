@@ -45,58 +45,82 @@ export default function DocumentLibrary({ documents, onUpload, onDelete }: Docum
     return Math.ceil(sizeInMB * 40);
   };
 
-  // 파일 처리
-  const processFile = async (file: File) => {
+  // 파일 일괄 처리
+  const processFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+
     setIsProcessing(true);
-    setUploadStatus({ message: `${file.name} 처리 중...`, type: 'info' });
+    setUploadStatus({ message: `${files.length}개 파일 처리 중...`, type: 'info' });
 
     try {
-      const fileType = file.name.split('.').pop()?.toUpperCase() || 'FILE';
+      const results = await Promise.all(files.map(async (file) => {
+        const fileType = file.name.split('.').pop()?.toUpperCase() || 'FILE';
 
-      // HWP 파일 체크
-      if (fileType === 'HWP') {
+        // HWP 파일 체크
+        if (fileType === 'HWP') {
+          return {
+            status: 'error',
+            message: `HWP 파일(${file.name})은 변환 후 업로드해주세요.`
+          };
+        }
+
+        // DOCX Check
+        if (file.name.endsWith('.docx') || file.name.endsWith('.doc')) {
+          return {
+            status: 'error',
+            message: `DOCX 파일(${file.name})은 변환 후 업로드해주세요.`
+          };
+        }
+
+        let content = '';
+        let pageCount: number | undefined;
+
+        try {
+          // PDF 처리 (현재는 메타데이터만)
+          if (file.type === 'application/pdf') {
+            pageCount = estimatePDFPages(file);
+            content = `[PDF 파일: ${file.name}]\n파일 크기: ${(file.size / 1024 / 1024).toFixed(2)} MB\n추정 페이지 수: 약 ${pageCount}페이지\n\n※ PDF 텍스트 추출은 백엔드 연동 후 지원됩니다.`;
+          }
+          // TXT 처리
+          else if (file.type === 'text/plain') {
+            content = await readTXT(file);
+          }
+
+          return { status: 'success', file, content, pageCount };
+        } catch (error) {
+          return {
+            status: 'error',
+            message: `${file.name} 처리 중 오류: ${error instanceof Error ? error.message : '알 수 없는 오류'}`
+          };
+        }
+      }));
+
+      // 결과 처리
+      let successCount = 0;
+      const errors: string[] = [];
+
+      results.forEach(result => {
+        if (result.status === 'success' && result.file) {
+          onUpload(result.file, result.content, result.pageCount);
+          successCount++;
+        } else if (result.message) {
+          errors.push(result.message);
+        }
+      });
+
+      if (errors.length > 0) {
         setUploadStatus({ 
-          message: 'HWP 파일은 현재 브라우저에서 직접 파싱할 수 없습니다. PDF나 TXT 형식으로 변환 후 업로드해주세요.', 
-          type: 'error' 
+          message: `${successCount}개 성공, ${errors.length}개 실패 (${errors[0]}${errors.length > 1 ? ' 외...' : ''})`,
+          type: 'error'
         });
-        setIsProcessing(false);
         setTimeout(() => setUploadStatus(null), 5000);
-        return;
-      }
-
-      let content = '';
-      let pageCount: number | undefined;
-
-      // PDF 처리 (현재는 메타데이터만)
-      if (file.type === 'application/pdf') {
-        pageCount = estimatePDFPages(file);
-        content = `[PDF 파일: ${file.name}]\n파일 크기: ${(file.size / 1024 / 1024).toFixed(2)} MB\n추정 페이지 수: 약 ${pageCount}페이지\n\n※ PDF 텍스트 추출은 백엔드 연동 후 지원됩니다.`;
+      } else {
         setUploadStatus({ 
-          message: `PDF ${file.name} 업로드 완료 (약 ${pageCount}페이지)`, 
+          message: `${successCount}개 파일 업로드 완료`,
           type: 'success' 
         });
+        setTimeout(() => setUploadStatus(null), 3000);
       }
-      // TXT 처리
-      else if (file.type === 'text/plain') {
-        content = await readTXT(file);
-        setUploadStatus({ 
-          message: `TXT ${file.name} 업로드 완료 (${content.length}자)`, 
-          type: 'success' 
-        });
-      }
-      // DOCX는 현재 지원하지 않음을 안내
-      else if (file.name.endsWith('.docx') || file.name.endsWith('.doc')) {
-        setUploadStatus({ 
-          message: 'DOCX/DOC 파일은 브라우저에서 직접 파싱하기 어렵습니다. PDF나 TXT로 변환 후 업로드해주세요.', 
-          type: 'error' 
-        });
-        setIsProcessing(false);
-        setTimeout(() => setUploadStatus(null), 5000);
-        return;
-      }
-
-      onUpload(file, content, pageCount);
-      setTimeout(() => setUploadStatus(null), 3000);
     } catch (error) {
       console.error('파일 처리 오류:', error);
       setUploadStatus({ 
@@ -123,12 +147,12 @@ export default function DocumentLibrary({ documents, onUpload, onDelete }: Docum
     setIsDragging(false);
     
     const files = Array.from(e.dataTransfer.files);
-    files.forEach(file => processFile(file));
+    processFiles(files);
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    files.forEach(file => processFile(file));
+    processFiles(files);
   };
 
   const getFileIcon = (type: string) => {
