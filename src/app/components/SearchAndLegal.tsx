@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Search, FileText, Upload, Trash2, Filter, Calendar, Tag, Scale, Send, AlertCircle, CheckCircle, BookOpen, ExternalLink, Shield, Lock, ChevronRight, FileCheck, Clock, User, Building2, Sparkles, Download, SortDesc, Eye } from 'lucide-react';
 
 interface Document {
@@ -215,20 +215,22 @@ export default function SearchAndLegal() {
     return allowedDepts.includes(userDepartment) || allowedDepts.includes('전체');
   };
 
-  const filteredDocuments = documents
-    .filter(doc => {
-      const typeMatch = filterType === 'all' || doc.type.toLowerCase() === filterType;
-      const accessMatch = 
-        filterAccess === 'all' || 
-        (filterAccess === 'accessible' && canAccessDocument(doc.accessLevel)) ||
-        (filterAccess === 'restricted' && !canAccessDocument(doc.accessLevel));
-      return typeMatch && accessMatch;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'date') return new Date(b.uploadDate).getTime() - new Date(a.uploadDate).getTime();
-      if (sortBy === 'name') return a.name.localeCompare(b.name);
-      return a.type.localeCompare(b.type);
-    });
+  const filteredDocuments = useMemo(() => {
+    return documents
+      .filter(doc => {
+        const typeMatch = filterType === 'all' || doc.type.toLowerCase() === filterType;
+        const accessMatch =
+          filterAccess === 'all' ||
+          (filterAccess === 'accessible' && canAccessDocument(doc.accessLevel)) ||
+          (filterAccess === 'restricted' && !canAccessDocument(doc.accessLevel));
+        return typeMatch && accessMatch;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'date') return new Date(b.uploadDate).getTime() - new Date(a.uploadDate).getTime();
+        if (sortBy === 'name') return a.name.localeCompare(b.name);
+        return a.type.localeCompare(b.type);
+      });
+  }, [documents, filterType, filterAccess, sortBy]);
 
   const handleSourceClick = (source: SearchResult) => {
     if (source.canAccess) {
