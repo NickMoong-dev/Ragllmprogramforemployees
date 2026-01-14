@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Bookmark, Trash2, Search, Calendar, Star, Copy, Check, Plus, Edit2, Folder, FolderOpen, ChevronDown, ChevronRight, MoreVertical, GripVertical } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -205,28 +205,48 @@ export default function SavedConversations() {
     setDragOverFolder(null);
   };
 
-  const getMessagesInFolder = (folderId: string) => {
-    return savedMessages.filter(msg => {
-      const matchesFolder = msg.folderId === folderId;
-      const matchesSearch = 
-        msg.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        msg.answer.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchesFolder && (searchQuery ? matchesSearch : true);
-    }).sort((a, b) => {
-      if (a.isFavorite && !b.isFavorite) return -1;
-      if (!a.isFavorite && b.isFavorite) return 1;
-      return new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime();
+  const { messagesByFolder, unassignedMessages } = useMemo(() => {
+    const grouped: Record<string, SavedMessage[]> = {};
+    const unassigned: SavedMessage[] = [];
+
+    // Filter first
+    const lowerSearchQuery = searchQuery.toLowerCase();
+    const filtered = savedMessages.filter(msg => {
+      if (!searchQuery) return true;
+      return (
+        msg.question.toLowerCase().includes(lowerSearchQuery) ||
+        msg.answer.toLowerCase().includes(lowerSearchQuery)
+      );
     });
+
+    // Group
+    filtered.forEach(msg => {
+      if (msg.folderId) {
+        if (!grouped[msg.folderId]) grouped[msg.folderId] = [];
+        grouped[msg.folderId].push(msg);
+      } else {
+        unassigned.push(msg);
+      }
+    });
+
+    // Sort folders only
+    Object.values(grouped).forEach(group => {
+      group.sort((a, b) => {
+        if (a.isFavorite && !b.isFavorite) return -1;
+        if (!a.isFavorite && b.isFavorite) return 1;
+        return new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime();
+      });
+    });
+
+    return { messagesByFolder: grouped, unassignedMessages: unassigned };
+  }, [savedMessages, searchQuery]);
+
+  const getMessagesInFolder = (folderId: string) => {
+    return messagesByFolder[folderId] || [];
   };
 
   const getUnassignedMessages = () => {
-    return savedMessages.filter(msg => {
-      const matchesFolder = !msg.folderId;
-      const matchesSearch = 
-        msg.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        msg.answer.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchesFolder && (searchQuery ? matchesSearch : true);
-    });
+    return unassignedMessages;
   };
 
   const emojiOptions = ['📁', '💰', '⚖️', '📊', '💬', '📌', '🏢', '📝', '🔍', '💡', '⭐', '🎯', '📈', '🔔'];
