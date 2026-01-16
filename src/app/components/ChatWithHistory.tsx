@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Send, Paperclip, Sparkles, User, Bot, Plus, Trash2, MessageSquare, Clock, Search, Copy, Share2, ThumbsUp, ThumbsDown, Bookmark, Check } from 'lucide-react';
 import { toast } from 'sonner';
+import { generateOllamaResponse, mapMessagesToOllama, defaultOllamaConfig, OllamaConfig } from '../utils/ollama';
 
 interface Message {
   id: string;
@@ -128,7 +129,7 @@ export default function ChatWithHistory() {
     }
   }, [currentMessages]);
 
-  const handleSend = () => {
+  const handleSend = async () => {
     if (!input.trim()) return;
 
     const userMessage: Message = {
@@ -140,6 +141,7 @@ export default function ChatWithHistory() {
 
     const newMessages = [...currentMessages, userMessage];
     setCurrentMessages(newMessages);
+    setInput('');
 
     // 현재 대화 업데이트 또는 새 대화 생성
     if (currentConversationId) {
@@ -148,21 +150,63 @@ export default function ChatWithHistory() {
       createNewConversation(newMessages, input);
     }
 
-    // AI 응답 시뮬레이션
-    setTimeout(() => {
-      const aiMessage: Message = {
-        id: Date.now().toString(),
-        text: 'AI 응답 예시입니다.',
-        sender: 'ai',
-        timestamp: new Date(),
-        sources: ['국민연금법 제61조']
-      };
-      const updatedMessages = [...newMessages, aiMessage];
-      setCurrentMessages(updatedMessages);
-      updateCurrentConversation(updatedMessages, aiMessage.text);
-    }, 2000);
+    // Load AI Config
+    let config: OllamaConfig = defaultOllamaConfig;
+    const savedConfig = localStorage.getItem('nps_ai_config');
+    if (savedConfig) {
+        try {
+            config = JSON.parse(savedConfig);
+        } catch (e) {
+            console.error(e);
+        }
+    }
 
-    setInput('');
+    if (config.provider === 'ollama') {
+        setIsTyping(true);
+        try {
+            const ollamaMessages = mapMessagesToOllama(newMessages);
+            const responseText = await generateOllamaResponse(config, ollamaMessages);
+
+             const aiMessage: Message = {
+                id: Date.now().toString(),
+                text: responseText,
+                sender: 'ai',
+                timestamp: new Date(),
+                // sources: [] // Ollama usually doesn't provide sources unless RAG is implemented on top.
+            };
+            const updatedMessages = [...newMessages, aiMessage];
+            setCurrentMessages(updatedMessages);
+            updateCurrentConversation(updatedMessages, aiMessage.text);
+
+        } catch (error) {
+            console.error(error);
+            toast.error('Ollama 응답 생성 실패. 설정을 확인하세요.');
+            const errorMessage: Message = {
+                id: Date.now().toString(),
+                text: '오류가 발생했습니다. Ollama 연결을 확인해주세요. (Settings > AI Model)',
+                sender: 'ai',
+                timestamp: new Date()
+            };
+            const updatedMessages = [...newMessages, errorMessage];
+            setCurrentMessages(updatedMessages);
+        } finally {
+            setIsTyping(false);
+        }
+    } else {
+        // AI 응답 시뮬레이션
+        setTimeout(() => {
+          const aiMessage: Message = {
+            id: Date.now().toString(),
+            text: 'AI 응답 예시입니다.',
+            sender: 'ai',
+            timestamp: new Date(),
+            sources: ['국민연금법 제61조']
+          };
+          const updatedMessages = [...newMessages, aiMessage];
+          setCurrentMessages(updatedMessages);
+          updateCurrentConversation(updatedMessages, aiMessage.text);
+        }, 2000);
+    }
   };
 
   const createNewConversation = (messages: Message[], firstMessage: string) => {

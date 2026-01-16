@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Settings as SettingsIcon,
   User,
@@ -19,7 +19,11 @@ import {
   Activity,
   UserCheck,
   BookOpen,
+  Bot,
+  Server,
 } from "lucide-react";
+import { OllamaConfig, defaultOllamaConfig, checkOllamaConnection } from "../utils/ollama";
+import { toast } from "sonner";
 
 interface ActivityLog {
   id: string;
@@ -38,8 +42,39 @@ export default function Settings() {
     | "logs"
     | "permissions"
     | "notifications"
+    | "aimodel"
   >("profile");
   const [showApiKey, setShowApiKey] = useState(false);
+  const [aiConfig, setAiConfig] = useState<OllamaConfig>(defaultOllamaConfig);
+  const [isCheckingConnection, setIsCheckingConnection] = useState(false);
+
+  useEffect(() => {
+    const savedConfig = localStorage.getItem('nps_ai_config');
+    if (savedConfig) {
+      try {
+        setAiConfig(JSON.parse(savedConfig));
+      } catch (e) {
+        console.error('Failed to parse AI config', e);
+      }
+    }
+  }, []);
+
+  const handleSaveAiConfig = () => {
+    localStorage.setItem('nps_ai_config', JSON.stringify(aiConfig));
+    toast.success('AI 설정이 저장되었습니다.');
+  };
+
+  const handleCheckConnection = async () => {
+    setIsCheckingConnection(true);
+    const isConnected = await checkOllamaConnection(aiConfig.endpoint);
+    setIsCheckingConnection(false);
+
+    if (isConnected) {
+      toast.success('Ollama 서버에 연결되었습니다.');
+    } else {
+      toast.error('Ollama 서버 연결 실패. Endpoint를 확인하거나 Ollama가 실행 중인지 확인하세요.');
+    }
+  };
   const [userData] = useState({
     name: "김철수",
     email: "kimcs@nps.or.kr",
@@ -144,6 +179,7 @@ export default function Settings() {
 
   const tabs = [
     { id: "profile", name: "프로필", icon: User },
+    { id: "aimodel", name: "AI 모델", icon: Bot },
     { id: "security", name: "AI 보안", icon: Shield },
     { id: "privacy", name: "개인정보", icon: Lock },
     { id: "permissions", name: "권한 관리", icon: UserCheck },
@@ -228,6 +264,127 @@ export default function Settings() {
         {/* 메인 콘텐츠 */}
         <div className="flex-1 overflow-y-auto p-8">
           <div className="max-w-4xl">
+            {/* AI 모델 탭 */}
+            {activeTab === "aimodel" && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-900 mb-4">
+                    AI 모델 설정
+                  </h2>
+                  <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-6">
+
+                    {/* Provider Selection */}
+                    <div>
+                      <h3 className="font-medium text-gray-900 mb-2">공급자 (Provider)</h3>
+                      <div className="grid grid-cols-2 gap-4">
+                        <button
+                          onClick={() => setAiConfig({ ...aiConfig, provider: 'simulation' })}
+                          className={`p-4 rounded-lg border-2 text-left transition-all ${
+                            aiConfig.provider === 'simulation'
+                              ? 'border-blue-500 bg-blue-50'
+                              : 'border-gray-200 hover:border-blue-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 mb-1">
+                            <Bot className={`w-5 h-5 ${aiConfig.provider === 'simulation' ? 'text-blue-600' : 'text-gray-500'}`} />
+                            <span className={`font-semibold ${aiConfig.provider === 'simulation' ? 'text-blue-900' : 'text-gray-700'}`}>
+                              시뮬레이션
+                            </span>
+                          </div>
+                          <p className="text-xs text-gray-500">
+                            사전 정의된 응답을 반환합니다. 테스트용으로 적합합니다.
+                          </p>
+                        </button>
+
+                        <button
+                          onClick={() => setAiConfig({ ...aiConfig, provider: 'ollama' })}
+                          className={`p-4 rounded-lg border-2 text-left transition-all ${
+                            aiConfig.provider === 'ollama'
+                              ? 'border-blue-500 bg-blue-50'
+                              : 'border-gray-200 hover:border-blue-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 mb-1">
+                            <Server className={`w-5 h-5 ${aiConfig.provider === 'ollama' ? 'text-blue-600' : 'text-gray-500'}`} />
+                            <span className={`font-semibold ${aiConfig.provider === 'ollama' ? 'text-blue-900' : 'text-gray-700'}`}>
+                              Ollama (Local)
+                            </span>
+                          </div>
+                          <p className="text-xs text-gray-500">
+                            로컬에서 실행 중인 LLM을 사용합니다. 개인정보 보호에 탁월합니다.
+                          </p>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Ollama Settings */}
+                    {aiConfig.provider === 'ollama' && (
+                      <div className="space-y-4 pt-4 border-t border-gray-100">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">
+                            Endpoint URL
+                          </label>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={aiConfig.endpoint}
+                              onChange={(e) => setAiConfig({ ...aiConfig, endpoint: e.target.value })}
+                              placeholder="http://localhost:11434"
+                              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2"
+                              style={{ '--tw-ring-color': 'var(--nps-blue)' } as any}
+                            />
+                            <button
+                              onClick={handleCheckConnection}
+                              disabled={isCheckingConnection}
+                              className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors flex items-center gap-2"
+                            >
+                              {isCheckingConnection ? (
+                                <RefreshCw className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <RefreshCw className="w-4 h-4" />
+                              )}
+                              연결 확인
+                            </button>
+                          </div>
+                          <p className="text-xs text-gray-500 mt-1">
+                            브라우저에서 접근 가능한 주소여야 합니다. (CORS 설정 필요: <code>OLLAMA_ORIGINS="*"</code>)
+                          </p>
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">
+                            Model Name
+                          </label>
+                          <input
+                            type="text"
+                            value={aiConfig.model}
+                            onChange={(e) => setAiConfig({ ...aiConfig, model: e.target.value })}
+                            placeholder="llama3"
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2"
+                            style={{ '--tw-ring-color': 'var(--nps-blue)' } as any}
+                          />
+                          <p className="text-xs text-gray-500 mt-1">
+                            사용하려는 모델 이름을 정확히 입력하세요 (예: llama3, mistral, gemma)
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-4 flex justify-end">
+                       <button
+                        onClick={handleSaveAiConfig}
+                        className="px-6 py-2 text-white rounded-lg hover:opacity-90 transition-all font-medium"
+                        style={{ backgroundColor: 'var(--nps-blue)' }}
+                      >
+                        설정 저장
+                      </button>
+                    </div>
+
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* 프로필 탭 */}
             {activeTab === "profile" && (
               <div className="space-y-6">
