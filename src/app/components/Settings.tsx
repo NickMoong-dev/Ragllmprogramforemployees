@@ -19,7 +19,11 @@ import {
   Activity,
   UserCheck,
   BookOpen,
+  Cpu,
 } from "lucide-react";
+import { useEffect } from "react";
+import { checkConnection } from "../utils/ollama";
+import { toast } from "sonner";
 
 interface ActivityLog {
   id: string;
@@ -33,6 +37,7 @@ interface ActivityLog {
 export default function Settings() {
   const [activeTab, setActiveTab] = useState<
     | "profile"
+    | "ai_model"
     | "security"
     | "privacy"
     | "logs"
@@ -40,6 +45,48 @@ export default function Settings() {
     | "notifications"
   >("profile");
   const [showApiKey, setShowApiKey] = useState(false);
+
+  // AI Model Settings
+  const [aiProvider, setAiProvider] = useState<"simulation" | "ollama">("simulation");
+  const [ollamaEndpoint, setOllamaEndpoint] = useState("http://localhost:11434");
+  const [ollamaModel, setOllamaModel] = useState("llama3");
+  const [isCheckingConnection, setIsCheckingConnection] = useState(false);
+
+  useEffect(() => {
+    // Load settings from localStorage
+    const savedProvider = localStorage.getItem("nps_ai_provider");
+    if (savedProvider === "ollama") setAiProvider("ollama");
+
+    const savedEndpoint = localStorage.getItem("nps_ollama_endpoint");
+    if (savedEndpoint) setOllamaEndpoint(savedEndpoint);
+
+    const savedModel = localStorage.getItem("nps_ollama_model");
+    if (savedModel) setOllamaModel(savedModel);
+  }, []);
+
+  const saveAiSettings = () => {
+    localStorage.setItem("nps_ai_provider", aiProvider);
+    localStorage.setItem("nps_ollama_endpoint", ollamaEndpoint);
+    localStorage.setItem("nps_ollama_model", ollamaModel);
+    toast.success("AI 설정이 저장되었습니다.");
+  };
+
+  const handleCheckConnection = async () => {
+    setIsCheckingConnection(true);
+    try {
+      const isConnected = await checkConnection(ollamaEndpoint);
+      if (isConnected) {
+        toast.success("Ollama 서버에 성공적으로 연결되었습니다.");
+      } else {
+        toast.error("Ollama 서버 연결 실패. URL을 확인하거나 서버가 실행 중인지 확인하세요.");
+      }
+    } catch (error) {
+      toast.error("연결 확인 중 오류가 발생했습니다.");
+    } finally {
+      setIsCheckingConnection(false);
+    }
+  };
+
   const [userData] = useState({
     name: "김철수",
     email: "kimcs@nps.or.kr",
@@ -144,6 +191,7 @@ export default function Settings() {
 
   const tabs = [
     { id: "profile", name: "프로필", icon: User },
+    { id: "ai_model", name: "AI 모델", icon: Cpu },
     { id: "security", name: "AI 보안", icon: Shield },
     { id: "privacy", name: "개인정보", icon: Lock },
     { id: "permissions", name: "권한 관리", icon: UserCheck },
@@ -228,6 +276,127 @@ export default function Settings() {
         {/* 메인 콘텐츠 */}
         <div className="flex-1 overflow-y-auto p-8">
           <div className="max-w-4xl">
+            {/* AI 모델 설정 탭 */}
+            {activeTab === "ai_model" && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-900 mb-4">
+                    AI 모델 설정
+                  </h2>
+                  <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-6">
+                    {/* 제공자 선택 */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        AI 제공자
+                      </label>
+                      <div className="grid grid-cols-2 gap-4">
+                        <button
+                          onClick={() => setAiProvider("simulation")}
+                          className={`flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-all ${
+                            aiProvider === "simulation"
+                              ? "border-blue-500 bg-blue-50 text-blue-700"
+                              : "border-gray-200 hover:border-gray-300 text-gray-600"
+                          }`}
+                        >
+                          <Database className="w-5 h-5" />
+                          <span className="font-medium">시뮬레이션 (Mock)</span>
+                        </button>
+                        <button
+                          onClick={() => setAiProvider("ollama")}
+                          className={`flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-all ${
+                            aiProvider === "ollama"
+                              ? "border-blue-500 bg-blue-50 text-blue-700"
+                              : "border-gray-200 hover:border-gray-300 text-gray-600"
+                          }`}
+                        >
+                          <Cpu className="w-5 h-5" />
+                          <span className="font-medium">Ollama (Local LLM)</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Ollama 설정 */}
+                    {aiProvider === "ollama" && (
+                      <div className="space-y-4 pt-4 border-t border-gray-200">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">
+                            Ollama 엔드포인트 URL
+                          </label>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={ollamaEndpoint}
+                              onChange={(e) => setOllamaEndpoint(e.target.value)}
+                              placeholder="http://localhost:11434"
+                              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2"
+                              style={{ "--tw-ring-color": "var(--nps-blue)" } as any}
+                            />
+                            <button
+                              onClick={handleCheckConnection}
+                              disabled={isCheckingConnection}
+                              className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors flex items-center gap-2 disabled:opacity-50"
+                            >
+                              {isCheckingConnection ? (
+                                <RefreshCw className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <RefreshCw className="w-4 h-4" />
+                              )}
+                              연결 확인
+                            </button>
+                          </div>
+                          <p className="text-xs text-gray-500 mt-1">
+                            로컬에서 실행 중인 Ollama 서버 주소를 입력하세요. (기본값: http://localhost:11434)
+                          </p>
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">
+                            모델 이름
+                          </label>
+                          <input
+                            type="text"
+                            value={ollamaModel}
+                            onChange={(e) => setOllamaModel(e.target.value)}
+                            placeholder="llama3, mistral, gemma 등"
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2"
+                            style={{ "--tw-ring-color": "var(--nps-blue)" } as any}
+                          />
+                          <p className="text-xs text-gray-500 mt-1">
+                            사용할 모델 이름을 입력하세요 (예: <code>llama3</code>, <code>gemma:2b</code>).<br />
+                            한국어 성능이 좋은 모델(예: <code>EEVE-Korean</code>, <code>Llama-3-Open-Ko</code>)을 사용하시면 더 정확한 답변을 받을 수 있습니다.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-4 border-t border-gray-200 flex justify-end">
+                      <button
+                        onClick={saveAiSettings}
+                        className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                        style={{ backgroundColor: "var(--nps-blue)" }}
+                      >
+                        설정 저장
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 flex items-start gap-3">
+                  <Info className="w-5 h-5 text-yellow-600 mt-0.5 flex-shrink-0" />
+                  <div>
+                    <h3 className="font-semibold text-yellow-900 mb-1">
+                      Ollama 연동 안내
+                    </h3>
+                    <p className="text-sm text-yellow-800">
+                      Ollama를 사용하려면 로컬 컴퓨터에 Ollama가 설치되어 있고 실행 중이어야 합니다.<br />
+                      터미널에서 <code>ollama serve</code> 명령어를 통해 서버를 실행해주세요.<br />
+                      CORS 문제가 발생할 경우 <code>OLLAMA_ORIGINS="*" ollama serve</code>로 실행해야 할 수 있습니다.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* 프로필 탭 */}
             {activeTab === "profile" && (
               <div className="space-y-6">

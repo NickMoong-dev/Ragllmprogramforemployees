@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Send, Paperclip, Sparkles, User, Bot, Plus, Trash2, MessageSquare, Clock, Search, Copy, Share2, ThumbsUp, ThumbsDown, Bookmark, Check } from 'lucide-react';
 import { toast } from 'sonner';
+import { generateResponse, ChatMessage } from '../utils/ollama';
 
 interface Message {
   id: string;
@@ -117,23 +118,19 @@ export default function ChatWithHistory() {
   }, []);
 
   useEffect(() => {
-    if (currentMessages.length > 0) {
-      const lastMessage = currentMessages[currentMessages.length - 1];
-      if (lastMessage.sender === 'ai' && !lastMessage.sources) {
-        setIsTyping(true);
-        setTimeout(() => {
-          setIsTyping(false);
-        }, 2000);
-      }
-    }
+    // Only triggers for simulation mode initial 'typing' effect if needed,
+    // but we handle typing state directly in handleSend now for better control.
   }, [currentMessages]);
 
-  const handleSend = () => {
+  const handleSend = async () => {
     if (!input.trim()) return;
+
+    const userMessageText = input;
+    setInput('');
 
     const userMessage: Message = {
       id: Date.now().toString(),
-      text: input,
+      text: userMessageText,
       sender: 'user',
       timestamp: new Date()
     };
@@ -143,26 +140,66 @@ export default function ChatWithHistory() {
 
     // 현재 대화 업데이트 또는 새 대화 생성
     if (currentConversationId) {
-      updateCurrentConversation(newMessages, input);
+      updateCurrentConversation(newMessages, userMessageText);
     } else {
-      createNewConversation(newMessages, input);
+      createNewConversation(newMessages, userMessageText);
     }
 
-    // AI 응답 시뮬레이션
-    setTimeout(() => {
+    setIsTyping(true);
+
+    try {
+      // Check settings for provider
+      const provider = localStorage.getItem('nps_ai_provider') || 'simulation';
+
+      let aiResponseText = '';
+      let sources: string[] | undefined = undefined;
+
+      if (provider === 'ollama') {
+        const endpoint = localStorage.getItem('nps_ollama_endpoint') || 'http://localhost:11434';
+        const model = localStorage.getItem('nps_ollama_model') || 'llama3';
+
+        // Convert messages to Ollama format
+        const chatHistory: ChatMessage[] = newMessages.map(msg => ({
+          role: msg.sender === 'user' ? 'user' : 'assistant',
+          content: msg.text
+        }));
+
+        try {
+          aiResponseText = await generateResponse(chatHistory, {
+            baseUrl: endpoint,
+            model: model
+          });
+          // Ollama response doesn't strictly provide sources unless part of RAG pipeline
+          // For now, we leave sources undefined or could parse them if the model output has citations
+        } catch (error) {
+          console.error('Ollama Error:', error);
+          aiResponseText = `오류가 발생했습니다: ${error instanceof Error ? error.message : '알 수 없는 오류'}\n\nOllama 서버가 실행 중인지 확인해주세요.`;
+        }
+      } else {
+        // Simulation Mode
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        aiResponseText = 'AI 응답 예시입니다.\n(설정에서 "Ollama" 모드를 선택하면 실제 AI와 대화할 수 있습니다.)';
+        sources = ['국민연금법 제61조'];
+      }
+
       const aiMessage: Message = {
         id: Date.now().toString(),
-        text: 'AI 응답 예시입니다.',
+        text: aiResponseText,
         sender: 'ai',
         timestamp: new Date(),
-        sources: ['국민연금법 제61조']
+        sources: sources
       };
+
       const updatedMessages = [...newMessages, aiMessage];
       setCurrentMessages(updatedMessages);
       updateCurrentConversation(updatedMessages, aiMessage.text);
-    }, 2000);
 
-    setInput('');
+    } catch (err) {
+      console.error('Chat Error:', err);
+      toast.error('메시지 전송 중 오류가 발생했습니다.');
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   const createNewConversation = (messages: Message[], firstMessage: string) => {
