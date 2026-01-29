@@ -1,0 +1,3 @@
+Mock Ollama server running on http://localhost:11434
+GET / - Connection check received
+POST /api/chat - Body received: {"model":"llama3","messages":[{"role":"user","content":"Hello Ollama!"}],"stream":false}
